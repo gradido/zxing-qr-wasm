@@ -1,0 +1,25 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-24.04
+    env:
+      ZIG: python3 -m ziglang
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      # from pip rather than from an action of a third party
+      - run: python3 -m pip install --break-system-packages ziglang==0.15.2
+      - run: scripts/build.sh
+      - run: npm ci
+      - run: npm test

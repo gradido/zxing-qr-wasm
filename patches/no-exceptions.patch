@@ -1,0 +1,100 @@
+--- a/src/BitSource.cpp
++++ b/src/BitSource.cpp
+@@ -19,10 +19,13 @@
+ 	return 8 * (Size(_bytes) - _byteOffset) - _bitOffset;
+ }
+ 
++bool unreadable = false;
++
+ static int ReadBitsImpl(int numBits, const ByteArray& _bytes, int available, int& _byteOffset, int& _bitOffset)
+ {
+ 	if (numBits < 1 || numBits > 32 || numBits > available) {
+-		throw std::out_of_range("BitSource::readBits: out of range");
++		unreadable = true;
++		return 0;
+ 	}
+ 
+ 	int result = 0;
+--- a/src/BitSource.h
++++ b/src/BitSource.h
+@@ -8,6 +8,9 @@
+ 
+ namespace ZXing {
+ 
++/// Set instead of an exception: what is read is no QR code's content.
++extern bool unreadable;
++
+ class ByteArray;
+ 
+ /**
+--- a/src/qrcode/QRDecoder.cpp
++++ b/src/qrcode/QRDecoder.cpp
+@@ -45,8 +45,10 @@
+ 		int high = twoBytes / 0x060;
+ 		int low = twoBytes % 0x060;
+ 		// GB 2312 ranges: 0xA1A1..0xAAFE and 0xB0A1..0xFAFE
+-		if (high > 0x54 || low > 0x5D)
+-			throw FormatError("Invalid HANZI codeword");
++		if (high > 0x54 || low > 0x5D) {
++			unreadable = true;
++			return;
++		}
+ 		result.push_back(high + (high < 0x0A ? 0xA1 : 0xA6));
+ 		result.push_back(low + 0xA1);
+ 		count--;
+@@ -67,8 +69,10 @@
+ 		int low = twoBytes % 0x0C0;
+ 		int lowByte = low + 0x40;
+ 		// Shift_JIS trail bytes are 0x40..0x7E and 0x80..0xFC
+-		if (lowByte == 0x7F || lowByte > 0xFC)
+-			throw FormatError("Invalid KANJI trail byte");
++		if (lowByte == 0x7F || lowByte > 0xFC) {
++			unreadable = true;
++			return;
++		}
+ 		result.push_back(high + (high < 0x1F ? 0x81 : 0xC1));
+ 		result.push_back(lowByte);
+ 		count--;
+@@ -96,7 +100,11 @@
+ 		' ', '$', '%', '*', '+', '-', '.', '/', ':'
+ 	};
+ 
+-	return ALPHANUMERIC_CHARS.at(value);
++	if (value >= Size(ALPHANUMERIC_CHARS)) {
++		unreadable = true;
++		return 0;
++	}
++	return ALPHANUMERIC_CHARS[value];
+ }
+ 
+ static void DecodeAlphanumericSegment(BitSource& bits, int count, Content& result)
+@@ -141,6 +149,10 @@
+ 	while (count) {
+ 		int n = std::min(count, 3);
+ 		int nDigits = bits.readBits(1 + 3 * n); // read 4, 7 or 10 bits into 1, 2 or 3 digits
++		if (nDigits >= (n == 3 ? 1000 : n == 2 ? 100 : 10)) {
++			unreadable = true;
++			return;
++		}
+ 		result.append(ZXing::ToString(nDigits, n));
+ 		count -= n;
+ 	}
+@@ -213,7 +225,8 @@
+ 
+ 	try
+ 	{
+-		while(!error && !IsEndOfStream(bits, version)) {
++		unreadable = false;
++		while(!error && !unreadable && !IsEndOfStream(bits, version)) {
+ 			CodecMode mode;
+ 			if (modeBitLength == 0)
+ 				mode = CodecMode::NUMERIC; // MicroQRCode version 1 is always NUMERIC and modeBitLength is 0
+@@ -297,6 +310,8 @@
+ 			}
+ 			}
+ 		}
++		if (unreadable)
++			error = FormatError("Invalid content");
+ 	} catch (std::out_of_range&) { // see BitSource::readBits
+ 		error = FormatError("Truncated bit stream");
+ 	} catch (Error e) {

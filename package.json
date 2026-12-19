@@ -1,0 +1,28 @@
+{
+  "name": "zxing-qr-wasm",
+  "version": "0.1.0",
+  "description": "Reads QR codes in the browser: zxing-cpp, built for QR codes alone",
+  "license": "Apache-2.0",
+  "repository": "github:gradido/zxing-qr-wasm",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./js/index.d.ts",
+      "default": "./js/index.js"
+    },
+    "./zxing_qr.wasm": "./dist/zxing_qr.wasm"
+  },
+  "files": [
+    "js",
+    "dist"
+  ],
+  "scripts": {
+    "build": "scripts/build.sh",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "qrcode": "^1.5.4",
+    "sharp": "^0.34.0"
+  }
+}
